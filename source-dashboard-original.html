@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<title>Snap, Clap &amp; Voice LED</title>
+<style>
+  :root{
+    --bg:#e8edef; --panel:#f8fafb; --ink:#1d3445; --muted:#64788a; --line:#cbd6dc;
+    --amber:#f4b83f; --amber-deep:#d9922a; --off:#9fb0bb; --ok:#2f8a62; --bad:#b4442f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#18222b; --panel:#22303b; --ink:#e7eef2; --muted:#93a8b6; --line:#35485a; --off:#566a7a; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));
+    display:flex; justify-content:center;
+  }
+  main{width:100%; max-width:460px}
+  h1{font-size:1.25rem; margin:4px 0 16px; font-weight:650}
+  .urdu{font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic",serif; line-height:2}
+
+  @keyframes breathe{0%,100%{box-shadow:0 0 0 1px var(--amber-deep),0 0 60px 18px rgba(244,184,63,.42)}50%{box-shadow:0 0 0 1px var(--amber-deep),0 0 86px 30px rgba(244,184,63,.62)}}
+  @keyframes pop{0%{transform:scale(.88)}60%{transform:scale(1.07)}100%{transform:scale(1)}}
+  @keyframes ray{0%,100%{opacity:.3}50%{opacity:1}}
+  @keyframes ripple{from{transform:scale(.9);opacity:.75}to{transform:scale(1.32);opacity:0}}
+  @keyframes blink{50%{opacity:.25}}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @keyframes numpop{40%{transform:scale(1.2)}}
+
+  section{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:14px}
+  h2{font-size:.95rem; margin:0 0 8px; font-weight:650}
+  .row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .row + .row{margin-top:10px}
+  label{font-size:.9rem; color:var(--muted)}
+  input[type=text], select{
+    font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line);
+    border-radius:8px; padding:8px 10px; min-width:0;
+  }
+  input[type=text]{flex:1}
+  input[type=range]{flex:1; accent-color:var(--amber-deep)}
+  button.btn{
+    font:inherit; font-weight:600; color:var(--ink); background:transparent; cursor:pointer;
+    border:1.5px solid var(--ink); border-radius:8px; padding:8px 14px;
+  }
+  button.btn[aria-pressed="true"]{background:var(--ink); color:var(--panel)}
+  button.btn:focus-visible{outline:3px solid var(--amber-deep); outline-offset:2px}
+  #conn{font-size:.85rem}
+  #conn.ok{color:var(--ok)} #conn.bad{color:var(--bad)}
+  #log{margin:0; padding:0; list-style:none; font-size:.88rem; color:var(--muted); max-height:7.5em; overflow:auto}
+  #warn{background:#fbe9e5; color:#7a2a1a; border-radius:8px; padding:8px 10px; font-size:.88rem; margin-top:12px; display:none}
+  .stepper{display:flex; align-items:center; gap:8px; margin-inline-start:auto}
+  .stepper output{min-width:6.5em; text-align:center; font-weight:650; font-variant-numeric:tabular-nums}
+  .stepper .btn{width:40px; padding:6px 0; font-size:1.1rem; line-height:1}
+  .cmds{font-size:.85rem; color:var(--muted); margin:6px 0 0}
+  section{animation:rise .5s both}
+  section:nth-of-type(2){animation-delay:.07s} section:nth-of-type(3){animation-delay:.14s}
+  section:nth-of-type(4){animation-delay:.21s} section:nth-of-type(5){animation-delay:.28s}
+  .btn{transition:transform .12s, background .2s, color .2s} .btn:active{transform:scale(.94)}
+  .btn[aria-pressed="true"]::before{content:""; display:inline-block; width:8px; height:8px; border-radius:50%;
+    background:#ff6b57; margin-inline-end:8px; animation:blink 1.2s infinite}
+  #conn::before{content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-inline-end:6px; background:var(--muted)}
+  #conn.ok::before{background:var(--ok); animation:blink 2s infinite} #conn.bad::before{background:var(--bad)}
+  #viz{width:100%; height:64px; display:block; background:var(--bg); border:1px solid var(--line); border-radius:8px; margin-top:10px}
+  .chips{display:flex; gap:6px; flex-wrap:wrap}
+  .chip{font:inherit; font-size:.85rem; cursor:pointer; color:var(--ink); background:var(--bg); border:1px solid var(--line);
+    border-radius:999px; padding:4px 12px; transition:background .2s, transform .12s}
+  .chip:active{transform:scale(.92)}
+  .chip[aria-pressed="true"]{background:var(--amber); border-color:var(--amber-deep); color:#4a3000}
+  .pop-num{animation:numpop .28s}
+  #toast{position:fixed; left:50%; bottom:max(20px,env(safe-area-inset-bottom)); transform:translate(-50%,40px); opacity:0;
+    background:var(--ink); color:var(--panel); padding:10px 16px; border-radius:999px; font-size:.9rem;
+    pointer-events:none; transition:transform .3s, opacity .3s; z-index:5; white-space:nowrap}
+  #toast.show{transform:translate(-50%,0); opacity:1}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important}
+  }
+  /* ---- game theme ---- */
+  :root{--pf:"Press Start 2P",ui-monospace,"Courier New",monospace; --bg:#5c94fc; --panel:#fff1c9; --ink:#2b1b0e; --muted:#6d4c2a;
+    --line:#2b1b0e; --amber:#fbd000; --amber-deep:#c97b00; --ok:#1f8a36; --bad:#c8281e}
+  body{background:var(--bg)} body::before{display:none}
+  h1{font:1.15rem var(--pf); color:#fff; text-shadow:3px 3px 0 rgba(0,0,0,.45); text-align:center; margin:6px 0 14px}
+  .hud{display:grid; grid-template-columns:repeat(4,1fr); text-align:center; font:.5rem var(--pf); color:#fff; text-shadow:2px 2px 0 rgba(0,0,0,.5); margin-bottom:8px}
+  .hud b{display:block; margin-top:5px; font-weight:400; font-size:.7rem}
+  .stage{position:relative; border:4px solid var(--ink); box-shadow:0 6px 0 rgba(0,0,0,.25); line-height:0}
+  #game{width:100%; height:auto; display:block; image-rendering:pixelated}
+  #lamp{position:absolute; inset:0; width:100%; height:100%; padding:0; border:0; background:transparent; cursor:pointer; opacity:0; -webkit-tap-highlight-color:transparent}
+  #lamp:focus-visible{opacity:1; outline:4px solid #fff; outline-offset:-4px}
+  #stateText{margin:12px 0 0; font:.6rem/1.6 var(--pf); color:#fff; text-shadow:2px 2px 0 rgba(0,0,0,.5); text-align:center; min-height:1.6em}
+  section{border:4px solid var(--ink); border-radius:0; box-shadow:0 6px 0 rgba(0,0,0,.25)}
+  h2{font:.65rem var(--pf); color:#fff; background:#c84c0c; margin:-14px -16px 12px; padding:9px 12px; border-bottom:4px solid var(--ink); text-transform:uppercase}
+  .btn,.chip{border-radius:0; border:3px solid var(--ink); background:var(--amber); color:var(--ink); box-shadow:0 4px 0 var(--ink); font:.6rem var(--pf); text-transform:uppercase; padding:9px 12px}
+  .btn:active,.chip:active{transform:translateY(3px); box-shadow:0 1px 0 var(--ink)}
+  .btn[aria-pressed="true"]{background:var(--ok); color:#fff}
+  .chip{padding:6px 8px; font-size:.55rem} .chip[aria-pressed="true"]{background:#fff; border-color:var(--ink)}
+  .stepper .btn{width:42px; padding:8px 0} .stepper output{font:.65rem var(--pf)}
+  input[type=text],select{background:#fff; border:3px solid var(--ink); border-radius:0; font:.8rem system-ui,sans-serif}
+  #viz{background:var(--panel); border:3px solid var(--ink); border-radius:0}
+  #toast{border-radius:0; border:3px solid #fff; font:.6rem var(--pf)}
+</style>
+</head>
+<body>
+<main>
+  <h1>LAMP LAND</h1>
+
+  <div class="hud" aria-hidden="true">
+    <div>LAMP<b id="hudLamp">OFF</b></div><div>COINS<b id="hudCoins">00</b></div><div>WORLD<b>1-1</b></div><div>TIME<b id="hudTime">---</b></div>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="game" width="256" height="144" aria-hidden="true"></canvas>
+    <button id="lamp" aria-pressed="false" aria-label="Toggle light"></button>
+  </div>
+  <p id="stateText" aria-live="polite"></p>
+  <div id="toast" role="status"></div>
+
+  <div id="warn"></div>
+
+  <section>
+    <h2>Device</h2>
+    <div class="row">
+      <label for="ip">ESP8266 IP</label>
+      <input id="ip" type="text" inputmode="decimal" placeholder="192.168.1.50" autocomplete="off">
+      <button class="btn" id="save">Connect</button>
+      <button class="btn" id="find">Find</button>
+    </div>
+    <div class="row"><span id="conn">Not connected</span></div>
+  </section>
+
+  <section>
+    <h2>IR sensor timer</h2>
+    <div class="row">
+      <label id="onLbl">Light stays on for</label>
+      <div class="stepper" role="group" aria-labelledby="onLbl">
+        <button class="btn" id="onMinus" aria-label="Shorter on time">−</button>
+        <output id="onVal" aria-live="polite">1 min</output>
+        <button class="btn" id="onPlus" aria-label="Longer on time">+</button>
+      </div>
+    </div>
+    <div class="row">
+      <label id="offLbl">Sensor waits after switching off</label>
+      <div class="stepper" role="group" aria-labelledby="offLbl">
+        <button class="btn" id="offMinus" aria-label="Shorter off time">−</button>
+        <output id="offVal" aria-live="polite">None</output>
+        <button class="btn" id="offPlus" aria-label="Longer off time">+</button>
+      </div>
+    </div>
+    <div class="row"><label>Quick on time</label>
+      <div class="chips" id="chips"><button class="chip" data-s="30">30 s</button><button class="chip" data-s="60">1 min</button><button class="chip" data-s="300">5 min</button><button class="chip" data-s="900">15 min</button></div>
+    </div>
+    <div class="row"><label><input type="checkbox" id="retrig"> Restart the timer if the sensor detects again</label></div>
+    <p class="cmds">The sensor switches the light on for the set time, then off. By default the time is fixed, and the sensor must see you leave before it can start it again. Button, clap, snap and voice stay on or off until you change them.</p>
+  </section>
+
+  <section>
+    <h2>Clap or snap</h2>
+    <div class="row"><button class="btn" id="soundBtn" aria-pressed="false">Listen for sound</button></div>
+    <canvas id="viz" aria-hidden="true"></canvas>
+    <p class="cmds">The dashed lines are the trigger level: a sound must cross them. Raise sensitivity to move them in.</p>
+    <div class="row">
+      <label for="sens">Sensitivity</label>
+      <input id="sens" type="range" min="1" max="10" value="6">
+    </div>
+    <div class="row">
+      <label for="pattern">Trigger</label>
+      <select id="pattern">
+        <option value="double">Double clap or snap (recommended)</option>
+        <option value="single">Single clap or snap</option>
+      </select>
+    </div>
+  </section>
+
+  <section>
+    <h2>Voice</h2>
+    <div class="row">
+      <button class="btn" id="voiceBtn" aria-pressed="false">Listen for voice</button>
+      <select id="lang" aria-label="Voice language">
+        <option value="auto">English + Urdu (auto)</option>
+        <option value="en-US">English</option>
+        <option value="ur-PK">اردو</option>
+      </select>
+    </div>
+    <p class="cmds">Say “turn on” / “turn off”.</p>
+    <p class="cmds urdu" dir="rtl">کہیں: “لائٹ جلاؤ” / “لائٹ بند کرو” (یا “بتی جلاؤ” / “بتی بجھاؤ”)</p>
+    <p class="cmds" id="heard" aria-live="polite"></p>
+  </section>
+
+  <section>
+    <h2>Activity</h2>
+    <div class="row"><label><input type="checkbox" id="beep" checked> Confirmation beep from phone speaker</label></div>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const lamp = $('lamp'), stateText = $('stateText'), conn = $('conn');
+  let ip = '', isOn = false, busy = false, known = false, timerEnd = 0;
+  const cfg = {on:60, off:0, retrig:false};
+  let cfgPending = false, cfgTimer = 0;
+
+  /* ---------- small helpers ---------- */
+  const store = {
+    get(k){ try { return localStorage.getItem(k) } catch(e){ return null } },
+    set(k,v){ try { localStorage.setItem(k,v) } catch(e){} }
+  };
+  function log(msg){
+    const li = document.createElement('li');
+    li.textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + '  ' + msg;
+    const ul = $('log'); ul.prepend(li);
+    while (ul.children.length > 30) ul.lastChild.remove();
+  }
+  let shown = null, score = 0;
+  function render(){
+    lamp.setAttribute('aria-pressed', isOn);
+    $('hudLamp').textContent = isOn ? 'ON' : 'OFF';
+    if (shown === null) syncLamp(true);
+    else if (shown !== isOn){ score++; $('hudCoins').textContent = String(score % 100).padStart(2, '0'); }
+    shown = isOn;
+  }
+
+  /* ---------- motion & feedback helpers ---------- */
+  let toastTimer = 0;
+  function toast(msg){
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  function ripple(kind){ say(kind + '!'); }
+  function popNum(el){ el.classList.remove('pop-num'); void el.offsetWidth; el.classList.add('pop-num'); }
+  const vz = $('viz'), vx = vz.getContext('2d'); let vizLive = false;
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function sizeViz(){ const d = Math.min(2, window.devicePixelRatio || 1); vz.width = vz.clientWidth * d; vz.height = vz.clientHeight * d; vx.setTransform(d,0,0,d,0,0); }
+  function clearViz(){
+    vizLive = false;
+    const w = vz.clientWidth, h = vz.clientHeight; vx.clearRect(0,0,w,h);
+    vx.strokeStyle = css('--line'); vx.beginPath(); vx.moveTo(0,h/2); vx.lineTo(w,h/2); vx.stroke();
+    vx.fillStyle = css('--muted'); vx.font = '12px system-ui,sans-serif'; vx.fillText('Microphone off', 10, 18);
+  }
+  function drawViz(minPeak, hot){                 // live waveform + dashed trigger level, same scale
+    vizLive = true;
+    const w = vz.clientWidth, h = vz.clientHeight, mid = h / 2;
+    vx.clearRect(0,0,w,h);
+    vx.setLineDash([4,4]); vx.lineWidth = 1; vx.strokeStyle = css('--muted');
+    for (const k of [-1,1]){ const y = mid - k * minPeak * mid; vx.beginPath(); vx.moveTo(0,y); vx.lineTo(w,y); vx.stroke(); }
+    vx.setLineDash([]); vx.lineWidth = hot ? 2.5 : 1.5; vx.strokeStyle = hot ? css('--amber-deep') : css('--ok');
+    vx.beginPath();
+    for (let i = 0; i < td.length; i += 4){
+      const y = mid - Math.max(-1, Math.min(1, td[i])) * mid, x = i / td.length * w;
+      i ? vx.lineTo(x,y) : vx.moveTo(x,y);
+    }
+    vx.stroke();
+  }
+  sizeViz(); clearViz();
+  addEventListener('resize', () => { sizeViz(); if (!vizLive) clearViz(); });
+
+  /* ---------- the game scene: a little electrician runs over and hits the lamp block ---------- */
+  const cv = $('game'), cx = cv.getContext('2d');
+  const W = 256, H = 144, GY = 112, HOME = 120, BX = 202, BLK = {x:200, y:64}, SPEED = 90;
+  const FONT = '"Press Start 2P", ui-monospace, monospace';
+  const PAL = {h:'#fbd000', H:'#e08a00', s:'#ffc89a', k:'#3a2210', g:'#1f9d3a', b:'#7a4a22'};
+  const TOP = ['...HHHHHH...','..hhhhhhhh..','.HHHHHHHHHH.','..ssssssss..','..sskssksss.','..ssssssss..','...ssssss...','..gggggggg..','.sggggggggs.','.sggggggggs.','..gggggggg..','..bbbbbbbb..'];
+  const LEGS = {
+    stand:['..bbb..bbb..','..bbb..bbb..','.kkkk..kkkk.','.kkkk..kkkk.'],
+    w1:['..bbb..bbb..','.bbb....bbb.','.kkk....kkk.','kkkk....kkkk'],
+    w2:['...bbbbbb...','...bbbbbb...','...kkkkkk...','..kkkkkkkk..'],
+    jump:['..bbb..bbb..','.bbb....bbb.','kkk......kkk','kk........kk']
+  };
+  const G = {lit:false, a:0, st:'idle', x:HOME, y:GY-16, vy:0, face:1, hit:false, bump:0, bubble:'', until:0, coins:[], t:0};
+  const clouds = [{x:20,y:22,s:1},{x:150,y:38,s:.7},{x:225,y:14,s:.85}];
+  const stars = Array.from({length:16}, (_, i) => ({x:(i*53+17) % 250, y:(i*29+9) % 70, p:i}));
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  function syncLamp(now){ G.lit = isOn; if (now) G.a = isOn ? 1 : 0; }
+  function say(t){
+    t = String(t).toUpperCase().replace(/\s*\(.*?\)\s*/, '');
+    G.bubble = t.endsWith('!') ? t : t + '!'; G.until = performance.now() + 1800;
+  }
+  function spr(rows, x, y, flip){
+    rows.forEach((r, j) => { for (let i = 0; i < r.length; i++){
+      const c = PAL[r[i]]; if (!c) continue;
+      cx.fillStyle = c; cx.fillRect(Math.round(x + (flip ? r.length - 1 - i : i)), Math.round(y + j), 1, 1);
+    }});
+  }
+  function step(dt){
+    G.t += dt; G.a += ((G.lit ? 1 : 0) - G.a) * Math.min(1, dt * 6);
+    G.bump = Math.max(0, G.bump - dt * 6);
+    clouds.forEach(c => { c.x += 5 * dt * c.s; if (c.x > W + 10) c.x = -40; });
+    if (G.st === 'idle'){ if (G.lit !== isOn){ G.st = 'run'; G.face = 1; } }
+    else if (G.st === 'run'){
+      G.x += SPEED * dt;
+      if (G.x >= BX){ G.x = BX; if (G.lit === isOn){ G.st = 'back'; G.face = -1; } else { G.st = 'jump'; G.vy = -210; } }
+    } else if (G.st === 'jump'){
+      G.vy += 900 * dt; G.y += G.vy * dt;
+      if (!G.hit && G.y <= BLK.y + 16 && G.vy < 0){            // head meets the block
+        G.hit = true; G.vy = 40; G.lit = isOn; G.bump = 1;
+        G.coins.push({x:BLK.x + 8, y:BLK.y - 6, vy:-150, life:.7});
+      }
+      if (G.y >= GY - 16){ G.y = GY - 16; G.vy = 0; G.hit = false; G.st = 'back'; G.face = -1; }
+    } else if (G.st === 'back'){
+      G.x -= SPEED * dt;
+      if (G.x <= HOME){ G.x = HOME; G.st = 'idle'; G.face = 1; }
+    }
+    G.coins.forEach(c => { c.vy += 500 * dt; c.y += c.vy * dt; c.life -= dt; });
+    G.coins = G.coins.filter(c => c.life > 0);
+  }
+  function draw(){
+    const a = G.a;
+    cx.fillStyle = `rgb(${mix([27,42,107],[92,148,252],a)})`; cx.fillRect(0,0,W,H);
+    stars.forEach(s => { cx.globalAlpha = (1 - a) * (.6 + .4 * Math.sin(G.t * 3 + s.p)); cx.fillStyle = '#fff'; cx.fillRect(s.x, s.y, 2, 2); });
+    cx.globalAlpha = .3 + .7 * a; cx.fillStyle = '#fff';
+    clouds.forEach(c => { const w = 30 * c.s; cx.fillRect(c.x + 6 * c.s, c.y, w - 12 * c.s, 6 * c.s); cx.fillRect(c.x, c.y + 4 * c.s, w, 6 * c.s); });
+    cx.globalAlpha = 1;
+    cx.fillStyle = `rgb(${mix([20,70,50],[46,160,70],a)})`;
+    cx.beginPath(); cx.arc(60, GY, 44, Math.PI, 0); cx.fill(); cx.beginPath(); cx.arc(150, GY, 26, Math.PI, 0); cx.fill();
+    cx.fillStyle = `rgb(${mix([30,120,50],[60,180,70],a)})`; cx.fillRect(0, GY, W, 4);
+    cx.fillStyle = `rgb(${mix([120,50,20],[200,76,12],a)})`; cx.fillRect(0, GY + 4, W, H - GY - 4);
+    cx.fillStyle = 'rgba(0,0,0,.35)';
+    for (let y = GY + 4, r = 0; y < H; y += 14, r++){ cx.fillRect(0, y, W, 1); for (let x = (r % 2) * 8; x < W; x += 16) cx.fillRect(x, y, 1, 14); }
+    // lamp post + bulb + glow
+    cx.fillStyle = '#3a2a1a'; cx.fillRect(236, 62, 4, 50); cx.fillRect(232, 108, 12, 4); cx.fillRect(230, 58, 16, 6);
+    [[44,.10],[32,.12],[22,.16]].forEach(([r, al]) => { cx.globalAlpha = al * a; cx.fillStyle = '#ffe680'; cx.beginPath(); cx.arc(238, 50, r, 0, 7); cx.fill(); });
+    cx.globalAlpha = 1; cx.fillStyle = `rgb(${mix([120,120,130],[255,235,120],a)})`; cx.beginPath(); cx.arc(238, 50, 9, 0, 7); cx.fill();
+    cx.fillStyle = `rgba(255,255,255,${.2 + .6 * a})`; cx.fillRect(234, 45, 3, 3);
+    // ? block
+    const by = BLK.y - Math.round(G.bump * 6);
+    cx.fillStyle = '#7a4a00'; cx.fillRect(BLK.x, by, 16, 16); cx.fillStyle = '#e8a800'; cx.fillRect(BLK.x + 1, by + 1, 14, 14);
+    cx.fillStyle = '#fff3b0'; cx.font = '9px ' + FONT; cx.fillText('?', BLK.x + 4, by + 13);
+    G.coins.forEach(c => { cx.globalAlpha = Math.min(1, c.life * 3); cx.fillStyle = '#fbd000'; cx.fillRect(c.x - 2, c.y, 4, 8); cx.fillStyle = '#fff3b0'; cx.fillRect(c.x - 1, c.y + 1, 1, 6); });
+    cx.globalAlpha = 1;
+    // hero
+    const legs = G.st === 'jump' ? LEGS.jump : G.st === 'idle' ? LEGS.stand : (Math.floor(G.t * 10) % 2 ? LEGS.w1 : LEGS.w2);
+    spr(TOP.concat(legs), G.x, G.y, G.face < 0);
+    if (performance.now() < G.until){
+      cx.font = '7px ' + FONT; const w = Math.ceil(cx.measureText(G.bubble).width) + 8, bx = Math.max(2, Math.min(W - w - 2, Math.round(G.x + 6 - w / 2))), bY = Math.round(G.y) - 18;
+      cx.fillStyle = '#2b1b0e'; cx.fillRect(bx - 1, bY - 1, w + 2, 14); cx.fillStyle = '#fff'; cx.fillRect(bx, bY, w, 12);
+      cx.fillStyle = '#2b1b0e'; cx.fillText(G.bubble, bx + 4, bY + 9);
+    }
+  }
+  let lastT = performance.now();
+  (function frame(now){ const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; step(dt); draw(); requestAnimationFrame(frame); })(lastT);
+  function setConn(ok, text){
+    conn.textContent = text;
+    conn.className = ok ? 'ok' : 'bad';
+  }
+
+  /* ---------- talking to the ESP8266 ---------- */
+  let fails = 0, scanning = false, lastScan = 0, lastGood = '';
+  async function tryHost(h, path, ms){
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try { const r = await fetch(`http://${h}${path}`, {signal: ctl.signal, cache:'no-store'}); return await r.json(); }
+    catch(e){ return null; } finally { clearTimeout(t); }
+  }
+  async function call(path){
+    if (!ip) { setConn(false, 'Enter the ESP8266 IP address first'); return null; }
+    if (path === '/status'){ if (busy) return null; busy = true; }
+    try {
+      // saved IP first, then the last address that worked, then the board's name (esp-led.local)
+      const hosts = [lastGood, ip, 'esp-led.local'].filter((h, i, a) => h && a.indexOf(h) === i);
+      for (const h of hosts){
+        const j = await tryHost(h, path, h === hosts[0] ? 3000 : 1500);
+        if (!j) continue;
+        lastGood = h; fails = 0;
+        const was = isOn;
+        isOn = !!j.on; render();
+        timerEnd = j.timer ? Date.now() + (j.remainingMs ?? j.remaining * 1000) : 0;
+        if (typeof j.onSec === 'number' && !cfgPending){ cfg.on = j.onSec; cfg.off = j.offSec; cfg.retrig = !!j.retrig; renderCfg(); }
+        if (path === '/status' && known && was !== isOn){
+          stateText.textContent = `Light ${isOn ? 'on' : 'off'} · ${j.timer ? 'sensor' : 'device'}`;
+          log(`${isOn ? 'ON ' : 'OFF'} via ${j.timer || !isOn ? 'sensor timer' : 'device'}`);
+          say(isOn ? 'IR' : 'TIMER');
+        }
+        known = true;
+        setConn(true, 'Connected to ' + h);
+        return j;
+      }
+      fails++;
+      if (!scanning) setConn(false, 'Cannot reach ' + ip + ' (same Wi-Fi? page opened over https?)');
+      if (fails >= 3 && Date.now() - lastScan > 60000) scan();   // address changed? look for the board automatically
+      return null;
+    } finally { if (path === '/status') busy = false; }
+  }
+  async function scan(){
+    if (scanning) return;
+    scanning = true; lastScan = Date.now();
+    const m = ip.match(/^(\d+\.\d+\.\d+)\.\d+$/);
+    const prefixes = m ? [m[1]] : ['192.168.1', '192.168.0', '192.168.100', '10.0.0'];
+    setConn(false, 'Searching your network for the ESP8266…');
+    for (const pre of prefixes){
+      for (let a = 1; a < 255; a += 30){
+        const batch = [];
+        for (let n = a; n < Math.min(a + 30, 255); n++)
+          batch.push(tryHost(`${pre}.${n}`, '/status', 700).then(j => j && typeof j.onSec === 'number' ? `${pre}.${n}` : null));
+        const hit = (await Promise.all(batch)).find(Boolean);
+        if (hit){
+          ip = lastGood = hit; $('ip').value = hit; store.set('esp_ip', hit);
+          fails = 0; scanning = false; log('Found device at ' + hit); toast('Found ' + hit);
+          call('/status'); return;
+        }
+      }
+    }
+    scanning = false; setConn(false, 'Device not found on this network');
+  }
+  // Confirmation beep from the phone speaker: rising = on, falling = off.
+  // Clap/voice listening is paused briefly so the phone doesn't hear its own beep.
+  let ignoreMicUntil = 0;
+  function feedback(on){
+    ignoreMicUntil = performance.now() + 900;
+    try { navigator.vibrate && navigator.vibrate(on ? [20,30,20] : 40); } catch(e){}
+    if (!$('beep').checked) return;
+    try {
+      const c = new (window.AudioContext || window.webkitAudioContext)();
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+      o.connect(g); g.connect(c.destination);
+      o.type = 'sine';
+      o.frequency.setValueAtTime(on ? 660 : 880, t);
+      o.frequency.setValueAtTime(on ? 880 : 660, t + 0.12);
+      g.gain.setValueAtTime(0.15, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.start(t); o.stop(t + 0.3);
+      setTimeout(() => c.close(), 500);
+    } catch(e){}
+  }
+  async function setLight(on, via){
+    const j = await call(on ? '/on' : '/off');
+    if (j) { feedback(isOn); toast(`Light ${isOn ? 'on' : 'off'} · ${via}`); say(via); stateText.textContent = `Light ${on ? 'on' : 'off'} · ${via}`; log(`${on ? 'ON ' : 'OFF'} via ${via}`); }
+  }
+  async function toggleLight(via){
+    const j = await call('/toggle');
+    if (j) { feedback(isOn); toast(`Light ${isOn ? 'on' : 'off'} · ${via}`); say(via); stateText.textContent = `Light ${isOn ? 'on' : 'off'} · ${via}`; log(`${isOn ? 'ON ' : 'OFF'} via ${via}`); }
+  }
+  lamp.addEventListener('click', () => toggleLight('button'));
+
+  /* ---------- sensor timer settings ---------- */
+  function fmt(sec){
+    if (sec === 0) return 'None';
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return [h && h + ' h', m && m + ' min', s && s + ' s'].filter(Boolean).join(' ');
+  }
+  function stepFrom(v, dir){
+    const ref = dir > 0 ? v : v - 1;
+    return ref < 60 ? 5 : ref < 600 ? 30 : ref < 3600 ? 60 : 600;
+  }
+  function renderCfg(){
+    $('onVal').textContent = fmt(cfg.on); $('offVal').textContent = fmt(cfg.off);
+    $('retrig').checked = cfg.retrig;
+    document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', +c.dataset.s === cfg.on));
+  }
+  function scheduleSave(){
+    cfgPending = true;
+    clearTimeout(cfgTimer);
+    cfgTimer = setTimeout(async () => {          // save once the person stops tapping
+      const j = await call(`/config?on=${cfg.on}&off=${cfg.off}&retrig=${cfg.retrig ? 1 : 0}`);
+      cfgPending = false;
+      if (j){ log(`Timer saved: on ${fmt(cfg.on)}, wait ${fmt(cfg.off)}`); toast('Timer saved'); }
+    }, 600);
+  }
+  $('retrig').addEventListener('change', () => { cfg.retrig = $('retrig').checked; scheduleSave(); });
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    cfg.on = +c.dataset.s; renderCfg(); popNum($('onVal')); scheduleSave();
+  }));
+  function bump(key, dir){
+    const min = key === 'on' ? 5 : 0, max = 86400;
+    cfg[key] = Math.max(min, Math.min(max, cfg[key] + dir * stepFrom(cfg[key], dir)));
+    renderCfg(); popNum($(key + 'Val')); scheduleSave();
+  }
+  $('onMinus').addEventListener('click', () => bump('on', -1));
+  $('onPlus').addEventListener('click',  () => bump('on', 1));
+  $('offMinus').addEventListener('click', () => bump('off', -1));
+  $('offPlus').addEventListener('click',  () => bump('off', 1));
+  renderCfg();
+
+  // countdown on the HUD while the sensor timer runs
+  setInterval(() => {
+    const active = timerEnd && isOn;
+    const left = active ? Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000)) : 0;
+    $('hudTime').textContent = active ? String(Math.min(999, left)).padStart(3, '0') : '---';
+    if (active) stateText.textContent = left > 0 ? `Switches off in ${fmt(left)}` : 'Switching off…';
+  }, 250);
+
+  $('save').addEventListener('click', () => {
+    ip = $('ip').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+    store.set('esp_ip', ip);
+    call('/status');
+  });
+  $('find').addEventListener('click', () => { ip = $('ip').value.trim() || ip; lastScan = 0; scan(); });
+  ip = store.get('esp_ip') || '';
+  $('ip').value = ip;
+  if (ip) call('/status');
+  setInterval(() => { if (ip && !document.hidden) call('/status'); }, 2000);   // keeps the lamp in sync with the hardware sensor
+
+  if (location.protocol === 'https:') {
+    const w = $('warn');
+    w.style.display = 'block';
+    w.textContent = 'This page is open over https, so the browser will block calls to the ESP8266 (http). Open the file directly or serve it over http.';
+  }
+
+  /* ---------- clap / snap detection (Web Audio) ---------- */
+  let audioCtx, stream, analyser, td, fd, raf = 0, baseline = 0.01;
+  let lastHit = 0, firstHit = 0, lockUntil = 0;
+  const soundBtn = $('soundBtn');
+
+  async function startSound(){
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {echoCancellation:false, noiseSuppression:false, autoGainControl:false}
+      });
+    } catch(e){
+      log('Microphone blocked: ' + (e.name || e)); return false;
+    }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0;
+    src.connect(analyser);
+    td = new Float32Array(analyser.fftSize);
+    fd = new Uint8Array(analyser.frequencyBinCount);
+    loop();
+    return true;
+  }
+  function stopSound(){
+    cancelAnimationFrame(raf);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (audioCtx) audioCtx.close();
+    clearViz();
+  }
+
+  function loop(){
+    raf = requestAnimationFrame(loop);
+    analyser.getFloatTimeDomainData(td);
+    let peak = 0, sum = 0;
+    for (let i = 0; i < td.length; i++){ const a = Math.abs(td[i]); if (a > peak) peak = a; sum += a*a; }
+    const rms = Math.sqrt(sum / td.length);
+
+    const sens = +$('sens').value;                 // 1 (hard to trigger) .. 10 (very sensitive)
+    const minPeak = 0.38 - sens * 0.032;           // ~0.35 .. ~0.06
+    const now = performance.now();
+    const isSharp = peak > minPeak && peak > baseline * 6;
+    drawViz(minPeak, isSharp);
+
+    if (isSharp && now - lastHit > 110 && now > lockUntil && now > ignoreMicUntil){
+      lastHit = now;
+      // crude classification for the log: snaps carry more high-frequency energy than claps
+      analyser.getByteFrequencyData(fd);
+      let num = 0, den = 0;
+      for (let i = 1; i < fd.length; i++){ num += i * fd[i]; den += fd[i]; }
+      const centroid = den ? (num / den) * (audioCtx.sampleRate / analyser.fftSize) : 0;
+      onSound(centroid > 3200 ? 'snap' : 'clap');
+    } else if (!isSharp) {
+      baseline = baseline * 0.98 + rms * 0.02;     // slow-moving room-noise estimate
+    }
+    if (firstHit && now - firstHit > 800) firstHit = 0;
+  }
+
+  function onSound(kind){
+    const now = performance.now();
+    ripple(kind);
+    if ($('pattern').value === 'single'){
+      lockUntil = now + 700;
+      toggleLight(kind);
+      return;
+    }
+    if (firstHit && now - firstHit <= 800){
+      firstHit = 0; lockUntil = now + 700;
+      toggleLight('double ' + kind);
+    } else {
+      firstHit = now;
+    }
+  }
+
+  soundBtn.addEventListener('click', async () => {
+    const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+    if (on){
+      if (!(await startSound())) return;
+      log('Listening for clap/snap');
+    } else { stopSound(); log('Stopped listening for clap/snap'); }
+    soundBtn.setAttribute('aria-pressed', on);
+    soundBtn.textContent = on ? 'Stop listening' : 'Listen for sound';
+  });
+
+  /* ---------- voice commands (English + Urdu) ---------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceBtn = $('voiceBtn');
+  let rec = null, voiceWanted = false, autoIdx = 0, lastVoiceAct = 0;
+  if (!SR){
+    voiceBtn.disabled = true;
+    voiceBtn.textContent = 'Voice not supported in this browser (use Chrome or Edge)';
+  }
+
+  const OFF = [
+    /\b(turn|switch|put|shut)\s+(it\s+|the\s+|light\s+|lights\s+)*off\b/, /\b(lights?|lamp|led)\s+off\b/, /\boff\b/,
+    /\b(band|bund|bandh)\s+(karo|kar do|kardo|kar|do)\b/, /\bbatti\s+band\b/, /\bbujha/, /\bbujhao\b/, /\boff\s+kar/,
+    /بند/, /بجھا/, /بُجھا/, /آف/, /اف\s*کر/
+  ];
+  const ON = [
+    /\b(turn|switch|put)\s+(it\s+|the\s+|light\s+|lights\s+)*on\b/, /\b(lights?|lamp|led)\s+on\b/, /\bon\b/,
+    /\bjala(o|do|dyo)?\b/, /\bbatti\s+jala/, /\bon\s+kar/, /\broshan\b/, /\bchala(o|do)\b/,
+    /جلا/, /چلا/, /روشن/, /آن/, /اون/
+  ];
+  const NEG_TOKENS = ['مت','نہ','dont',"don't",'mat','not'];
+
+  function parse(text){
+    const t = text.toLowerCase().replace(/[.,!?؟،۔]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (t.split(' ').some(w => NEG_TOKENS.includes(w))) return null;   // "don't turn on", "مت جلاؤ"
+    if (OFF.some(r => r.test(t))) return 'off';                        // check "off" first
+    if (ON.some(r => r.test(t))) return 'on';
+    return null;
+  }
+
+  function langNow(){
+    const v = $('lang').value;
+    return v === 'auto' ? ['en-US','ur-PK'][autoIdx % 2] : v;
+  }
+  function startRec(){
+    if (!SR || !voiceWanted) return;
+    rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    rec.lang = langNow();
+    rec.onresult = e => {
+      for (let i = e.resultIndex; i < e.results.length; i++){
+        for (let a = 0; a < e.results[i].length; a++){
+          const text = e.results[i][a].transcript;
+          if (a === 0) $('heard').textContent = 'Heard: ' + text;
+          const cmd = parse(text);
+          if (cmd && performance.now() - lastVoiceAct > 1200 && performance.now() > ignoreMicUntil){
+            lastVoiceAct = performance.now();
+            ripple('voice');
+            setLight(cmd === 'on', 'voice (' + (rec.lang === 'ur-PK' ? 'اردو' : 'English') + ')');
+            return;
+          }
+        }
+      }
+    };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+        voiceWanted = false; setVoiceUi(false); log('Voice blocked: allow microphone access');
+      }
+    };
+    rec.onend = () => {                       // browsers end sessions after silence: restart, swapping language in auto mode
+      if (!voiceWanted) return;
+      if ($('lang').value === 'auto') autoIdx++;
+      setTimeout(startRec, 200);
+    };
+    try { rec.start(); } catch(e){}
+  }
+  function setVoiceUi(on){
+    voiceBtn.setAttribute('aria-pressed', on);
+    voiceBtn.textContent = on ? 'Stop listening' : 'Listen for voice';
+  }
+  voiceBtn.addEventListener('click', () => {
+    voiceWanted = voiceBtn.getAttribute('aria-pressed') !== 'true';
+    setVoiceUi(voiceWanted);
+    if (voiceWanted){ log('Listening for voice'); startRec(); }
+    else { try { rec && rec.stop(); } catch(e){} log('Stopped listening for voice'); }
+  });
+  $('lang').addEventListener('change', () => {
+    if (voiceWanted){ try { rec.stop(); } catch(e){} }   // onend restarts with the new language
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
